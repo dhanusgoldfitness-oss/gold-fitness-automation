@@ -103,7 +103,7 @@ export function createEnquiryEngine({ env = process.env, legacyDb, notifyOwner =
   const settingsWithMenu = { get: async () => ({ ...(await settings.get()), menuTitles: MENU_TITLES.en }) };
   const ownerPack = new OwnerPack({ store, client, settings: settingsWithMenu, authorized, botNumber, mainEnquiryNumber, template: outsideWindowTemplate, log });
   if (campaigns) sched = new SchedAdmin({ campaigns, store: campaigns.store, authorized, seedMessages: readJson("./config/motivation-seed.json").messages, log });
-  const engine = new Engine({ store, bot, client, settings, timings: new Timings(), photoManifest, repliesAfterStop: true, ownerPack, people, campaigns, sched, botNumber, botPhoneNumberId: env.WA_PHONE_NUMBER_ID, log });
+  const engine = new Engine({ store, bot, client, settings, timings: new Timings(), photoManifest, repliesAfterStop: true, ownerPack, people, campaigns, sched, botNumber, botPhoneNumberId: env.WA_PHONE_NUMBER_ID, leadOnlyNumbers: String(env.LEAD_ONLY_NUMBERS ?? "919742142166").split(",").map((n) => n.trim()).filter(Boolean), log });
   engine.startBackground = () => {
     engine.recoverPending().catch(() => {});
     engine.resumeOpenJobs().catch(() => {});

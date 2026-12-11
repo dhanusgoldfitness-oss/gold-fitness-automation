@@ -240,3 +240,32 @@ test("messages addressed to a different business number are ignored", async () =
   ok.body.entry[0].changes[0].value.metadata = { display_phone_number: "91 91644 40303", phone_number_id: "1293149400553401" };
   assert.equal((await ctx.engine.ingest(ok.body)).length, 1);
 });
+
+test("business number: messages to a lead-only number capture a lead, never store an inbound and never reply", async () => {
+  const { PeopleService } = await import("../../src/enquiry-bot/people.js");
+  const { MemoryPeopleStore } = await import("../../src/enquiry-bot/people-store.js");
+  const ctx = withOwner();
+  const peopleStore = new MemoryPeopleStore();
+  ctx.engine.people = new PeopleService({ store: peopleStore });
+  ctx.engine.leadOnlyNumbers = [OWNER];
+  const mk = (from) => {
+    const { body } = inboundBody({ from, text: "membership fees?", name: "Ravi" });
+    body.entry[0].changes[0].value.metadata = { display_phone_number: "91 97421 42166", phone_number_id: "1490385637488223" };
+    return body;
+  };
+  const sentBefore = ctx.meta.calls.length;
+  assert.deepEqual(await ctx.engine.ingest(mk("919845012399")), []); // nothing queued for the reply engine
+  assert.equal(peopleStore.leads.length, 1);
+  assert.equal(peopleStore.leads[0].source, "WhatsApp business number");
+  assert.equal(peopleStore.leads[0].name, "Ravi");
+  await ctx.engine.ingest(mk("919845012399")); // same person again: no duplicate
+  assert.equal(peopleStore.leads.length, 1);
+  await ctx.engine.ingest(mk(BOT)); // our own bot number: never a lead
+  assert.equal(peopleStore.leads.length, 1);
+  assert.equal(ctx.meta.calls.length, sentBefore); // not one outbound message
+  // a number that is not configured is still ignored
+  const other = mk("919845012400");
+  other.entry[0].changes[0].value.metadata = { display_phone_number: "919999999999", phone_number_id: "999" };
+  await ctx.engine.ingest(other);
+  assert.equal(peopleStore.leads.length, 1);
+});

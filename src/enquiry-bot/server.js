@@ -34,8 +34,8 @@ export function extractEvents(body) {
 }
 
 export class Engine {
-  constructor({ store, bot, client, settings, timings, photoManifest, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, photoPaceMs = 1500, photoCooldownMs = 30 * 60 * 1000, repliesAfterStop = false, ownerPack = null, people = null, campaigns = null, sched = null, botNumber = null, botPhoneNumberId = null, log = () => {} }) {
-    Object.assign(this, { store, bot, client, settings, timings, photoManifest, sleep, now, photoPaceMs, photoCooldownMs, repliesAfterStop, ownerPack, people, campaigns, sched, botNumber: botNumber ? String(botNumber).replace(/\D/g, "") : null, botPhoneNumberId, log });
+  constructor({ store, bot, client, settings, timings, photoManifest, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now, photoPaceMs = 1500, photoCooldownMs = 30 * 60 * 1000, repliesAfterStop = false, ownerPack = null, people = null, campaigns = null, sched = null, botNumber = null, botPhoneNumberId = null, leadOnlyNumbers = [], log = () => {} }) {
+    Object.assign(this, { store, bot, client, settings, timings, photoManifest, sleep, now, photoPaceMs, photoCooldownMs, repliesAfterStop, ownerPack, people, campaigns, sched, botNumber: botNumber ? String(botNumber).replace(/\D/g, "") : null, botPhoneNumberId, leadOnlyNumbers: leadOnlyNumbers.map((n) => String(n).replace(/\D/g, "")).filter(Boolean), log });
     this.locks = new Map();
   }
 
@@ -63,6 +63,12 @@ export class Engine {
       // Only messages addressed to the WhatsApp API bot number are ours. Anything else is logged and ignored.
       const toDigits = m.to ? String(m.to).replace(/\D/g, "") : null;
       if ((this.botNumber && toDigits && toDigits !== this.botNumber) || (this.botPhoneNumberId && m.phoneNumberId && m.phoneNumberId !== this.botPhoneNumberId)) {
+        // A configured lead-only number (the gym's business line) records the sender as a lead and NEVER replies:
+        // nothing is stored as inbound, so the reply engine never sees it.
+        if (this.leadOnlyNumbers.length && toDigits && this.leadOnlyNumbers.includes(toDigits)) {
+          await this.captureLeadOnly(m);
+          continue;
+        }
         this.log("ignored message addressed to a different business number");
         continue;
       }
@@ -74,6 +80,20 @@ export class Engine {
       if (r.inserted || r.status === "received") toProcess.push(m.wamid); // retry of an event we saved but never processed
     }
     return toProcess;
+  }
+
+  /** Lead capture for a message sent to a lead-only number. Deduplicates by phone; failure is logged and never blocks the 200. */
+  async captureLeadOnly(m) {
+    if (!this.people) { this.log("lead-only number message ignored: ENQUIRY_CAPTURE is off"); return; }
+    const from = normalizeChat(m.from);
+    const own = [this.botNumber, ...this.leadOnlyNumbers];
+    if (!from || own.includes(from)) return; // never create a lead from our own numbers
+    try {
+      const r = await this.people.captureEnquiry({ phone: from, name: m.name || null, source: "WhatsApp business number" });
+      this.log(r.ok ? (r.created ? "lead captured from business number" : "business number message matched an existing lead") : `business number lead skipped: ${r.reason}`);
+    } catch (e) {
+      this.log("business number lead capture failed", e.message);
+    }
   }
 
   async send(chat, wamid, message) {
