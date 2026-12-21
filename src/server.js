@@ -83,20 +83,41 @@ function extractMessages(body) {
   return out;
 }
 
+// Template parameters may not contain new lines, tabs or more than 4 spaces in a row.
+function cleanParam(value, max) {
+  const v = String(value ?? '').replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim();
+  return (v || '-').slice(0, max);
+}
+function staffAlertParams(text, alert) {
+  if (!alert) return ['A customer', '-', cleanParam(text, 200)];
+  return [cleanParam(alert.who, 60), cleanParam(alert.phone, 20), cleanParam(alert.need, 200)];
+}
+
 function createApp(overrides = {}) {
   const db = overrides.db || realDb;
   const send = overrides.send || channels.sendText;
   const waTemplate = overrides.waTemplate || channels.waTemplate;
 
+  // Staff alerts. Free-form text only reaches a staff phone that messaged the bot number in the last 24h
+  // (Meta error 131047), so once STAFF_ALERT_TEMPLATE names an approved UTILITY template the alert goes out
+  // as that template instead. Template body params: {{1}} who, {{2}} their number, {{3}} what they need.
+  // Unset => plain text exactly as before.
   const notifyOwner =
     overrides.notifyOwner ||
-    (async (text) => {
+    (async (text, alert = null) => {
+      const template = process.env.STAFF_ALERT_TEMPLATE;
+      const lang = process.env.STAFF_ALERT_TEMPLATE_LANG || 'en';
+      const params = staffAlertParams(text, alert);
       for (const number of channels.ownerNumbers()) {
         try {
-          await channels.waText(number, text);
+          if (template) await waTemplate(number, template, lang, params);
+          else await channels.waText(number, text);
         } catch (e) {
-          // Free-form text only reaches an owner who messaged the business number in the last 24h.
           console.error(`Owner alert to ${number} failed:`, e.message);
+          if (template) {
+            // Template refused (for example paused or renamed): still try plain text, which works inside the 24h window.
+            try { await channels.waText(number, text); } catch (e2) { console.error(`Owner alert text fallback to ${number} failed:`, e2.message); }
+          }
         }
       }
     });

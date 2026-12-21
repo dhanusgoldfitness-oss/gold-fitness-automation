@@ -280,7 +280,7 @@ export class Bot {
       const slot = input.slice(0, 120);
       const visit = { chat, name: session.data.name, slot, source: "whatsapp_bot", status: "requested", createdAt: this.now() };
       await this.store.saveVisit(visit);
-      await this.notifier.notifyFrontDesk({ kind: "visit_request", chat, name: visit.name, text: `Visit request from ${visit.name} (${chat}): ${slot}` });
+      await this.notifier.notifyFrontDesk({ kind: "visit_request", chat, name: visit.name, need: `a gym visit (${slot})`, text: `Visit request from ${visit.name} (${chat}): ${slot}` });
       session.step = null;
       session.menu = "main";
       const done = text(t(l, "visitDone", { name: visit.name, slot }));
@@ -364,7 +364,9 @@ export class Bot {
     session.staffSince = this.now();
     session.step = null;
     session.menu = "main";
-    await this.notifier.notifyFrontDesk({ kind: "handoff", chat, name, text: `Customer ${name || chat} (${chat}) needs staff: ${reason}${details ? ` (${details})` : ""}` });
+    const needs = { front_desk: "talking to the front desk", renewal_request: "renewing their membership", renewal_unmatched: "a renewal (member ID did not match this number)" };
+    const need = `${needs[reason] || reason}${details && reason !== "renewal_unmatched" ? ` (${details})` : ""}`;
+    await this.notifier.notifyFrontDesk({ kind: "handoff", chat, name, need, text: `Customer ${name || chat} (${chat}) needs staff: ${reason}${details ? ` (${details})` : ""}` });
   }
 
   /** Offered instead of repeating the batch during the cooldown. */
