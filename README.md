@@ -6,7 +6,7 @@ WhatsApp and Instagram automation for Gold Fitness. Leads and members live in a 
 |---|---|
 | Auto-reply | Keyword replies for price, timings, location, join, human, stop (edit `src/config.js`) |
 | Lead capture | "JOIN" starts a short chat (name, goal, preferred time, consent) and fills a row in the **Leads** tab |
-| Owner alert | A WhatsApp message to `OWNER_PHONE` for each trial request or "HUMAN" request |
+| Owner alert | A WhatsApp message to `OWNER_PHONE` for each trial request or "HUMAN" request. Set `STAFF_ALERT_TEMPLATE` (and optionally `STAFF_ALERT_TEMPLATE_LANG`, default `en`) to an approved UTILITY template so alerts reach staff outside the 24-hour window |
 | Reminders | Daily 9:00 AM IST: members whose plan expires in 3 days get the `membership_renewal` template |
 | Broadcast | `POST /admin/broadcast` sends an approved template to opted-in leads or members |
 

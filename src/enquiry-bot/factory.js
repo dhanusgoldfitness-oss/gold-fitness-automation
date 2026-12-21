@@ -57,9 +57,9 @@ export function createEnquiryEngine({ env = process.env, legacyDb, notifyOwner =
     },
   });
   const notifier = {
-    async notifyFrontDesk({ kind, chat, name, text }) {
+    async notifyFrontDesk({ kind, chat, name, text, need }) {
       await store.addAdminNotification({ kind, chat, name, text, at: Date.now() }).catch((e) => log("staff notification save failed", e.message));
-      await notifyOwner(text).catch(() => {});
+      await notifyOwner(text, { who: name || "A customer", phone: chat, need: need || kind }).catch(() => {});
     },
   };
   // Enquiry capture (writes leads in the ERP) and scheduled messages are separate switches, both OFF by default.
