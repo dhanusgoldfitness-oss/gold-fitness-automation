@@ -92,6 +92,11 @@ export class SupabaseStore {
     const rows = await this.rest(`wa_bot_photo_jobs?chat=eq.${chat}&created_at_ms=gte.${sinceMs}&order=created_at_ms.desc&limit=1&select=job`);
     return rows?.[0]?.job ?? null;
   }
+  // The live store was missing this, so "pick a PT plan" and "send photos again" crashed before any photos went out.
+  async openJobForChat(chat) {
+    const rows = await this.rest(`wa_bot_photo_jobs?chat=eq.${encodeURIComponent(chat)}&status=in.(pending,running,paused_rate_limit)&order=created_at_ms.asc&limit=1&select=job`);
+    return rows?.[0]?.job ?? null;
+  }
   async openJobs() {
     const rows = await this.rest("wa_bot_photo_jobs?status=in.(pending,running,paused_rate_limit)&select=job");
     return (rows || []).map((r) => r.job);
